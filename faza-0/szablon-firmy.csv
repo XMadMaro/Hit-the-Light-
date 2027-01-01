@@ -1,0 +1,3 @@
+﻿nazwa,miasto,branża,url,telefon,adres,opinie_liczba,opinie_ocena,opinie_zrodlo,konkurent1,konkurent1_url,konkurent1_opinie,konkurent1_ocena,konkurent2,konkurent2_url,konkurent2_opinie,konkurent2_ocena,konkurent3,konkurent3_url,konkurent3_opinie,konkurent3_ocena
+PRZYKŁAD — USUŃ: Auto Serwis Łapka,Warszawa,auto serwis,BRAK STRONY,22 123 45 67,"ul. Przykładowa 1, Warszawa",18,4.5,"zrzut Google Maps, 2027-01-05",Konkurent A,https://example.com,74,4.7,Konkurent B,,52,4.6,Konkurent C,,31,4.4
+PRZYKŁAD — USUŃ: Firma z stroną,Warszawa,usługi lokalne,https://example.com,22 123 45 67,"ul. Testowa 2, Warszawa",9,4.3,"zrzut Google Maps, 2027-01-05",Konkurent A,,120,4.8,,,,,,,,
