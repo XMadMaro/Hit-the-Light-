@@ -1,0 +1,99 @@
+# Faza 0 — test lejka na 10 lokalnych firmach
+
+**Zasada naczelna: zero kodu audytora, zero bazy danych, zero panelu.** Celem jest odpowiedź na jedno pytanie: *czy właściciele lokalnych firm reagują na nasze trzy dowody i czy są gotowi zapłacić za audyt?* Jeśli nie — zmieniamy ofertę, nie budujemy backendu.
+
+Czas: 1–2 tygodnie · Nakład: 10 firm z jednej branży i miasta · Brama wyjściowa: **≥3/10 właścicieli deklaruje płatny audyt** i wiadomo, które 3 dowody zadziałały.
+
+---
+
+## Co jest w pakiecie
+
+| Plik | Zastosowanie |
+|---|---|
+| `szablon-firmy.csv` | Arkusz wejściowy: 10 firm, ręczne dane o opiniach i 3 konkurentach |
+| `zbierz-dowody.py` | Pomocnik CLI (Python 3.10+, wyłącznie stdlib): pobiera stronę główną, robi 8 stałych + 1 warunkowe twarde sprawdzenie surowego HTML i generuje pakiet dowodowy |
+| `dziennik-10-firm.csv` | Arkusz zapisu reakcji, zatrzymań rozmowy, ceny i decyzji |
+| `karta-rozmowy-15min.md` | Scenariusz rozmowy + zasady prawne i etyczne |
+| `pakiety/NN-nazwa/` | Wygenerowane dla każdej firmy: `dowody.json`, `raport-1-ekran.html`, `skrypt-wideo-90s.md` + miejsce na `screenshot.png` |
+
+---
+
+## Krok po kroku
+
+### 1. Wybierz 10 firm z jednej branży i miasta
+
+Kryteria: firma lokalna, usługowa, z telefonem w ofercie; w tym **co najmniej 2 firmy bez własnej strony** (Auto Serwis Łapka jako pełnoprawna ścieżka, nie przypadek brzegowy). Zapisz sposób wyboru (np. „pierwsze 10 wyników dla zapytania X w Google Maps, data Y") — to samo źródło posłuży potem w benchmarku.
+
+### 2. Wypełnij `szablon-firmy.csv`
+
+- **Usuń dwa wiersze `PRZYKŁAD — USUŃ`** przed uruchomieniem.
+- Opinie i oceny wpisuj **ręcznie ze zrzutu wizytówki Google**, zawsze z datą i źródłem w kolumnie `opinie_zrodlo` (np. `zrzut Google Maps, 2027-01-05`). Nie automatyzujemy pobierania opinii, nie scrapujemy Google.
+- Konkurentów wpisuj ręcznie (3 firmy z tej samej branży i miasta) razem z liczbą opinii i oceną.
+- Brak strony wpisz jako `BRAK STRONY` w kolumnie `url` — nie zostawiaj pustej komórki.
+
+### 3. Uruchom pomocnik
+
+```bash
+python3 faza-0/zbierz-dowody.py --csv faza-0/szablon-firmy.csv
+```
+
+Dla jednej firmy interaktywnie:
+
+```bash
+python3 faza-0/zbierz-dowody.py --interactive
+```
+
+Test czystych funkcji (bez sieci):
+
+```bash
+python3 faza-0/zbierz-dowody.py --selftest
+```
+
+Skrypt **nie liczy punktów** w Fazie 0 — testujemy dowody, nie algorytm. Dla każdej firmy powstaje katalog `faza-0/pakiety/NN-nazwa/` z trzema plikami.
+
+**Zasady bezpieczeństwa i uczciwości pomocnika:**
+- pobiera wyłącznie wskazaną stronę główną (nie crawluje podstron),limit 1 MiB i 10 s, max 3 przekierowania;
+- sprawdza roboty `robots.txt` dla własnego User-Agent i **nie pobiera strony, gdy są zablokowane** (`BLOCKED_BY_ROBOTS`);
+- blokuje adresy niepubliczne (prywatne, loopback, link-local, multicast, metadane chmurowe) przed każdym żądaniem i przekierowaniem;
+- przy HTTP 401/403/429/503 zapisuje `BLOCKED_BY_WAF` i **nie próbuje obejść blokady**;
+- przed pierwszym użyciem zewnętrznym podmień `DOMENA_PL` / adres kontaktowy w `UA` w pliku `zbierz-dowody.py` na swoją rzeczywistą domenę.
+
+### 4. Uzupełnij zrzut telefonu 390×844 (krok ręczny)
+
+Dla każdej firmy z działającą stroną:
+1. Otwórz stronę w Chrome → `F12` → ikona urządzenia → ustaw **390 × 844**, DPR 2 lub 3.
+2. Zrób zrzut pierwszego ekranu (nie „full page" — interesuje nas pierwszy ekran klienta).
+3. Zapisz jako `screenshot.png` w katalogu `faza-0/pakiety/NN-nazwa/`.
+4. W DevTools → Elements / Sources sprawdź ręcznie, czy telefon, cennik i opis usługi istnieją **bez JavaScriptu** (widok „Disable JavaScript" lub porównanie z `dowody.json`). Zapisz wynik w dzienniku w kolumnie `raw vs DOM`.
+
+Plik `raport-1-ekran.html` automatycznie wstawi zrzut, gdy tylko pojawi się `screenshot.png`. Dla firmy bez strony zrób zrzut wizytówki Google i zapisz go jako `screenshot.png` — karta 2 nadal pokazuje dowód.
+
+### 5. Przeprowadź 15-minutową rozmowę i nagraj 90-sekundowe wideo
+
+Scenariusz i zasady prawne: `karta-rozmowy-15min.md`. Gotowy tekst lektorski z faktami danej firmy znajdziesz w `skrypt-wideo-90s.md`. Otwierasz `raport-1-ekran.html` w przeglądarce na jednym ekranie i przewijasz powoli — **bez klikania po zakładkach podczas nagrania**.
+
+### 6. Wypełnij `dziennik-10-firm.csv` po każdej rozmowie
+
+Najważniejsze kolumny: ocena reakcji na każdą z trzech kart (1–5), moment w którym rozmowa się zatrzymała, zadeklarowana cena, decyzja `TAK / NIE / BEZ DECYZJI`. Nie wnioskuj z deklaracji „może później" — licz tylko konkretne „tak, za ile i kiedy".
+
+---
+
+## Brama wyjściowa do Fazy 1
+
+| Warunek | Co robimy dalej |
+|---|---|
+| **≥3/10** płatnych audytów + wiadomo, które 3 dowody wywołały reakcję | Kodujemy Fazy 1: ~12 reguł z dowodów, które faktycznie sprzedały, evidence bundle, `rules_version`, coverage gate, HTML+PDF |
+| 1–2/10 albo reakcja na inne dowody niż zakładane | **Zmieniamy ofertę i karty dowodowe**, nie piszemy audytora |
+| 0/10 | Zatrzymujemy projekt lub zmieniamy segment/branżę, zanim wydamy choćby jeden dzień na kod |
+
+Dodatkowo z dziennika bierzemy: rzeczywisty próg ceny, najczęstsze obiekcje, listę dowodów o najwyższym wpływie oraz to, czy wersja „brak strony" sprzedaje się lepiej niż audyt istniejącej witryny. Te dane stają się wagami pierwszej `rules_version` — zamiast hipotezy z dokumentu.
+
+---
+
+## Czego w Fazie 0 NIE robić
+
+- Nie budować panelu CRUD, logowania, bazy danych ani kolejki zadań.
+- Nie używać LLM do oceny strony ani nie tworzyć „AI visibility score".
+- Nie pobierać automatycznie opinii z Google ani nie obchodzić blokad WAF/robots.txt.
+- Nie wysyłać masowych SMS-ów ani maili do dawnych baz bez udokumentowanej zgody; nie prosić o opinię tylko zadowolonych klientów, nie dawać nagród za opinię, nie sugerować treści opinii.
+- Nie obiecywać pozycji w Google, cytowania przez AI ani wzrostu sprzedaży.
