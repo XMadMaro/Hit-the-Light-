@@ -29,6 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -43,6 +44,15 @@ TIMEOUT_S = 10
 MAKS_PRZEKIEROWAN = 3
 
 CENA_RE = re.compile(r"(?<!\d)(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:zł|PLN|złotych)\b", re.I)
+GODZINY_RE = re.compile(r"(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})")
+TYP_FIRMY_RE = re.compile(
+    r"business|organization|autorepair|automotive|store|shop|restaurant|cafe|dentist|clinic|pharmacy|salon|service",
+    re.I,
+)
+SZUM_RE = re.compile(
+    r"kopia bezpiecze|projekty ue|przycisk|lorem ipsum|placeholder|nowa strona|do usuniecia|usunac|test123",
+    re.I,
+)
 PLACEHOLDER_RE = re.compile(r"^(?:0+|(\d)\1{5,}|1234\d*)")
 
 
@@ -105,6 +115,10 @@ class Ekstraktor(HTMLParser):
         self.jsonld: list[str] = []
         self._w_jsonld = False
         self._bufor_jsonld: list[str] = []
+        self.w_naw = 0
+        self.nav_linki: list[str] = []
+        self._w_naw_link = False
+        self._bufor_naw: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = {k.lower(): (v or "") for k, v in attrs}
@@ -117,6 +131,11 @@ class Ekstraktor(HTMLParser):
             return
         if self.pomijaj:
             return
+        if tag == "nav":
+            self.w_naw += 1
+        elif tag == "a" and self.w_naw:
+            self._w_naw_link = True
+            self._bufor_naw = []
         if tag == "h1":
             self._w_h1 = True
             self._bufor_h1 = []
@@ -139,6 +158,13 @@ class Ekstraktor(HTMLParser):
         if self._w_jsonld and tag == "script":
             self._w_jsonld = False
             self.jsonld.append("".join(self._bufor_jsonld).strip())
+        if tag == "a" and self._w_naw_link:
+            self._w_naw_link = False
+            etykieta = re.sub(r"\s+", " ", "".join(self._bufor_naw)).strip()
+            if etykieta:
+                self.nav_linki.append(etykieta)
+        if tag == "nav":
+            self.w_naw = max(0, self.w_naw - 1)
         if self._w_pomijanu and tag == self._w_pomijanu[-1]:
             self.pomijaj -= 1
             self._w_pomijanu.pop()
@@ -155,6 +181,8 @@ class Ekstraktor(HTMLParser):
             return
         if self.pomijaj:
             return
+        if self._w_naw_link:
+            self._bufor_naw.append(data)
         self.tekst.append(data)
         if self._w_h1:
             self._bufor_h1.append(data)
@@ -404,7 +432,7 @@ def analizuj_html(
             fakty.append(Fakt("jsonld", "FAIL", f"{len(bledy)} błędów składni", "JSON-LD nie parsuje się: " + bledy[0]))
         elif not typy:
             fakty.append(Fakt("jsonld", "WARN", "brak @type", "Blok JSON-LD bez rozpoznanego typu"))
-        elif not any("business" in t.lower() or "organization" in t.lower() for t in typy):
+        elif not any(TYP_FIRMY_RE.search(t) for t in typy):
             fakty.append(Fakt("jsonld", "WARN", ", ".join(typy[:4]), "Brak typu LocalBusiness / podtypu"))
         else:
             zgodny = not (tel_ref and telefony_ld and tel_ref not in
@@ -430,6 +458,48 @@ def analizuj_html(
             "Strona końcowa na HTTPS" if p.scheme == "https" else "Strona końcowa bez HTTPS",
         )
     )
+
+    # Godziny otwarcia jako tekst (obecność i rozbieżność przedziałów)
+    przedzialy = sorted({
+        f"{int(a):02d}:{b}–{int(c):02d}:{d}"
+        for a, b, c, d in GODZINY_RE.findall(tekst)
+        if int(a) < 24 and int(c) < 24 and int(b) < 60 and int(d) < 60
+    })
+    if not przedzialy:
+        fakty.append(
+            Fakt("godziny_w_tekście", "WARN", "brak",
+                 "Brak godzin otwarcia w widocznym tekście — sprawdź stopkę i wizytówkę")
+        )
+    elif len(przedzialy) == 1:
+        fakty.append(
+            Fakt("godziny_w_tekście", "PASS", przedzialy[0],
+                 "Jeden przedział godzin w widocznym tekście")
+        )
+    else:
+        fakty.append(
+            Fakt("godziny_w_tekście", "WARN", " | ".join(przedzialy[:6]),
+                 "Wiele różnych przedziałów godzin — sprawdź ręcznie, czy to rozdzielenie usług "
+                 "(np. warsztat vs SKP), czy sprzeczność")
+        )
+
+    # Czystość nawigacji (robocze etykiety i duplikaty)
+    szum = sorted({t for t in e.nav_linki if SZUM_RE.search(t)})
+    duplikaty = sorted({t for t, n in Counter(e.nav_linki).items() if n > 1 and len(t) > 2})
+    if szum:
+        fakty.append(
+            Fakt("szum_menu", "FAIL", "; ".join(szum[:4]),
+                 "Robocze lub techniczne etykiety w nawigacji")
+        )
+    elif duplikaty:
+        fakty.append(
+            Fakt("szum_menu", "WARN", "; ".join(duplikaty[:4]),
+                 "Powtórzone pozycje w nawigacji")
+        )
+    else:
+        fakty.append(
+            Fakt("szum_menu", "PASS", f"{len(e.nav_linki)} pozycji",
+                 "Brak roboczych etykiet i duplikatów w nawigacji")
+        )
     return fakty
 
 
@@ -708,9 +778,11 @@ def selftest() -> int:
     assert normalizuj_telefon("123 456 789") is None
 
     html_ok = """<html><head><title>X</title><link rel="canonical" href="https://x.pl/">
-    <script type="application/ld+json">{"@type":"LocalBusiness","telephone":"+48 22 123 45 67"}</script>
-    </head><body><h1>Serwis samochodowy Warszawa</h1><p>Zadzwoń 22 123 45 67.
-    Przegląd od 150 zł.</p><a href="tel:+48221234567">Zadzwoń</a></body></html>"""
+    <script type="application/ld+json">{"@type":"AutoRepair","telephone":"+48 22 123 45 67"}</script>
+    </head><body><nav><a href="/">Start</a><a href="/uslugi">Usługi</a><a href="/kontakt">Kontakt</a></nav>
+    <h1>Serwis samochodowy Warszawa</h1><p>Zadzwoń 22 123 45 67.
+    Przegląd od 150 zł. Czynne pon.–pt. 8:00–16:00.</p>
+    <a href="tel:+48221234567">Zadzwoń</a></body></html>"""
     f = {x.id: x.__dict__ for x in analizuj_html(html_ok, "https://x.pl/", "22 123 45 67")}
     assert f["h1"]["status"] == "PASS"
     assert f["tel_link"]["status"] == "PASS"
@@ -718,10 +790,14 @@ def selftest() -> int:
     assert f["ceny_tekst"]["status"] == "PASS"
     assert f["jsonld"]["status"] == "PASS"
     assert f["meta_robots"]["status"] == "PASS"
+    assert f["godziny_w_tekście"]["status"] == "PASS"
+    assert f["szum_menu"]["status"] == "PASS"
 
     html_bad = """<html><head><meta name="robots" content="noindex,nofollow">
     <script type="application/ld+json">{broken</script></head>
-    <body><h1>A</h1><h1>B</h1><p>Cennik w grafice</p>
+    <body><nav><a href="/">Start</a><a href="/x">Kopia bezpieczeństwa Projekty UE 19-10-2026</a>
+    <a href="/y">Przycisk</a></nav>
+    <h1>A</h1><h1>B</h1><p>Cennik w grafice; warsztat 8:00–16:00, SKP 8:00–18:00</p>
     <img src="cennik.png" alt="cennik"></body></html>"""
     g = {x.id: x.__dict__ for x in analizuj_html(html_bad, "http://x.pl/", "22 123 45 67")}
     assert g["h1"]["status"] == "WARN"
@@ -730,6 +806,8 @@ def selftest() -> int:
     assert g["ceny_tekst"]["status"] == "WARN"
     assert g["jsonld"]["status"] == "FAIL"
     assert g["https"]["status"] == "FAIL"
+    assert g["godziny_w_tekście"]["status"] == "WARN"
+    assert g["szum_menu"]["status"] == "FAIL"
 
     p = zbierz_dowody({"nazwa": "Test", "url": "BRAK STRONY"})
     assert p["publikacja"]["status_pobrania"] == "NO_WEBSITE"
@@ -773,7 +851,7 @@ def selftest() -> int:
         waf = zbierz_dowody({"nazwa": "X", "url": "https://x.pl/"})
     assert waf["publikacja"]["status_pobrania"] == "BLOCKED_BY_WAF"
 
-    print("selftest: OK (normalizacja, 8 stałych + 1 warunkowe sprawdzenie HTML, robots/WAF/OK z mockiem, brak strony)")
+    print("selftest: OK (normalizacja, 10 stałych + 1 warunkowe sprawdzenie HTML, robots/WAF/OK z mockiem, brak strony)")
     return 0
 
 

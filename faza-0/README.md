@@ -11,7 +11,7 @@ Czas: 1–2 tygodnie · Nakład: 10 firm z jednej branży i miasta · Brama wyj�
 | Plik | Zastosowanie |
 |---|---|
 | `szablon-firmy.csv` | Arkusz wejściowy: 10 firm, ręczne dane o opiniach i 3 konkurentach |
-| `zbierz-dowody.py` | Pomocnik CLI (Python 3.10+, wyłącznie stdlib): pobiera stronę główną, robi 8 stałych + 1 warunkowe twarde sprawdzenie surowego HTML i generuje pakiet dowodowy |
+| `zbierz-dowody.py` | Pomocnik CLI (Python 3.10+, wyłącznie stdlib): pobiera stronę główną, robi 10 stałych + 1 warunkowe twarde sprawdzenie surowego HTML i generuje pakiet dowodowy |
 | `dziennik-10-firm.csv` | Arkusz zapisu reakcji, zatrzymań rozmowy, ceny i decyzji |
 | `karta-rozmowy-15min.md` | Scenariusz rozmowy + zasady prawne i etyczne |
 | `pakiety/NN-nazwa/` | Wygenerowane dla każdej firmy: `dowody.json`, `raport-1-ekran.html`, `skrypt-wideo-90s.md` + miejsce na `screenshot.png` |
@@ -77,6 +77,10 @@ Scenariusz i zasady prawne: `karta-rozmowy-15min.md`. Gotowy tekst lektorski z f
 Najważniejsze kolumny: ocena reakcji na każdą z trzech kart (1–5), moment w którym rozmowa się zatrzymała, zadeklarowana cena, decyzja `TAK / NIE / BEZ DECYZJI`. Nie wnioskuj z deklaracji „może później" — licz tylko konkretne „tak, za ile i kiedy".
 
 ---
+
+## Wnioski z pierwszych 5 audytów (Bytom, warsztaty)
+
+Wklejone rozmowy z modelem AI o 5 bytomskich warsztatach (ADAR, ASG Serwis, ZAWSERWIS, Sikorskiego 9, Auto Serwis Łapka) zostały przeanalizowane w [`docs/wnioski-raporty-bytom-2027-01-01.md`](../docs/wnioski-raporty-bytom-2027-01-01.md). Najważniejsze skutki dla pakietu: dodano sprawdzenia `godziny_w_tekście` i `szum_menu` oraz kolumnę „czy padło pytanie o cenę / technologię" w dzienniku. **Korekta danych testowych:** Auto Serwis Łapka *ma* stronę `autoserwislapka.pl` — nie jest przypadkiem „brak strony"; przykłady w `szablon-firmy.csv` są oznaczone jako `PRZYKŁAD` i nie są danymi produkcyjnymi.
 
 ## Brama wyjściowa do Fazy 1
 
