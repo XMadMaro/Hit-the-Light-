@@ -36,8 +36,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
-WERSJA = "faza-0/0.1"
+WERSJA = "faza-0/0.2"
 DOMENA_PL = "twojadomena.pl"  # PODMIEŃ przed pierwszym użyciem zewnętrznym
+DO_UZUPELNIENIA = "DO UZUPEŁNIENIA"
 UA = f"HitTheLight-Faza0/0.1 (+kontakt: kontakt@{DOMENA_PL})"
 MAX_BAJTOW = 1_048_576  # 1 MiB
 TIMEOUT_S = 10
@@ -520,10 +521,23 @@ def analizuj_html(
     return fakty
 
 
+def jest_do_uzupelnienia(wartosc: str) -> bool:
+    """Czy pole jest jawnym znacznikiem „do uzupełnienia ręcznego"."""
+    return DO_UZUPELNIENIA in wartosc.upper()
+
+
 def zbierz_dowody(firma: dict[str, str]) -> dict[str, Any]:
     """Buduje pakiet dowodowy dla jednej firmy; nigdy nie omija blokad."""
     nazwa = firma.get("nazwa", "").strip() or "Bez nazwy"
     url = firma.get("url", "").strip()
+    liczba_opinii = firma.get("opinie_liczba", "").strip()
+    ocena_opinii = firma.get("opinie_ocena", "").strip()
+    zrodlo_opinii = firma.get("opinie_zrodlo", "").strip()
+    zweryfikowane = bool(
+        liczba_opinii and ocena_opinii and zrodlo_opinii
+        and not jest_do_uzupelnienia(liczba_opinii + zrodlo_opinii)
+        and "zrzut" in zrodlo_opinii.lower()
+    )
     pakiet: dict[str, Any] = {
         "wersja": WERSJA,
         "wygenerowano_utc": ts(),
@@ -533,11 +547,12 @@ def zbierz_dowody(firma: dict[str, str]) -> dict[str, Any]:
         "telefon_deklarowany": firma.get("telefon", "").strip(),
         "adres_deklarowany": firma.get("adres", "").strip(),
         "opinie": {
-            "liczba": firma.get("opinie_liczba", "").strip(),
-            "ocena": firma.get("opinie_ocena", "").strip(),
-            "zrodlo": firma.get("opinie_zrodlo", "").strip(),
+            "liczba": liczba_opinii,
+            "ocena": ocena_opinii,
+            "zrodlo": zrodlo_opinii,
+            "status_weryfikacji": "ZWERYFIKOWANE_RECZNIE" if zweryfikowane else "DO_WERYFIKACJI_RECZNIE",
             "proweniencja": "THIRD_PARTY_MANUAL",
-            "uwaga": "Dane wpisane ręcznie przez Marka; brak automatycznego pobierania z Google.",
+            "uwaga": "Dane wpisane ręcznie ze zrzutu z datą; brak automatycznego pobierania z Google.",
         },
         "konkurenci": [],
         "publikacja": {"status_pobrania": "NOT_APPLICABLE", "fakty": [], "proweniencja": "HTTP_CAPTURE"},
@@ -557,6 +572,11 @@ def zbierz_dowody(firma: dict[str, str]) -> dict[str, Any]:
                 "ocena": firma.get(f"konkurent{i}_ocena", "").strip(),
                 "proweniencja": "THIRD_PARTY_MANUAL",
             })
+
+    if jest_do_uzupelnienia(url) or jest_do_uzupelnienia(nazwa):
+        pakiet["publikacja"]["status_pobrania"] = "DO_UZUPEŁNIENIA"
+        pakiet["publikacja"]["uwaga"] = "Wiersz rezerwowy kohorty — uzupełnij nazwę, adres i dane ze zrzutu przed uruchomieniem."
+        return pakiet
 
     if not url or url.upper() in {"BRAK", "BRAK STRONY", "NIE MA"}:
         pakiet["publikacja"]["status_pobrania"] = "NO_WEBSITE"
@@ -633,10 +653,25 @@ def render_html(p: dict[str, Any], katalog: Path) -> str:
             '<small>DevTools → 390×844 → Capture screenshot → zapisz jako screenshot.png</small></div>'
         )
     kon = "".join(
-        f'<li><b>{_esc(k["nazwa"])}</b> — {_esc(k["opinie_liczba"])} opinii, {_esc(k["ocena"])}/5 '
-        f'<span class="src">[{_esc(k["proweniencja"])}]</span></li>'
+        f'<li><b>{_esc(k["nazwa"])}</b> — '
+        + (f'{_esc(k["opinie_liczba"])} opinii, {_esc(k["ocena"])}/5 '
+           if k["opinie_liczba"] and k["ocena"] else "DO WERYFIKACJI RĘCZNEJ ")
+        + f'<span class="src">[{_esc(k["proweniencja"])}]</span></li>'
         for k in p["konkurenci"]
     ) or "<li>Brak wpisanych konkurentów — uzupełnij arkusz.</li>"
+    opinie = p["opinie"]
+    if opinie["status_weryfikacji"] == "ZWERYFIKOWANE_RECZNIE":
+        karta1 = (
+            f'<div class="big">{_esc(opinie["liczba"])} opinii · {_esc(opinie["ocena"])}/5</div>'
+            f'<div class="sub">Źródło: {_esc(opinie["zrodlo"])} <span class="src">[THIRD_PARTY_MANUAL]</span></div>'
+        )
+    else:
+        karta1 = (
+            '<div class="big warn">DO WERYFIKACJI RĘCZNEJ</div>'
+            '<div class="sub">Liczby opinii nie są zweryfikowane — <b>nie pokazuj tej karty właścicielowi</b>. '
+            'Wpisz liczbę, ocenę i źródło ze zrzutu Google Maps z datą. '
+            'Twierdzenia z raportów Gemini/Perplexity (np. 400 / 200 / 170) nie są dowodem.</div>'
+        )
     lista_twardych = "".join(f'<li><b>{_esc(f["id"])}</b>: {_esc(f["dowod"])}</li>' for f in twarde[:3]) or (
         "<li>Brak błędów krytycznych w surowym HTML — sprawdź zrzut mobilny i DOM po renderze.</li>"
     )
@@ -665,8 +700,7 @@ table{{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}}td,th{
 <div class="meta">FAZA 0 · {_esc(p['wygenerowano_utc'])} · dowód, nie ocena · {_esc(WERSJA)}</div></header>
 <main><div class="grid">
 <section class="card"><h2>1 · Widoczność lokalna i opinie</h2>
-<div class="big">{_esc(p['opinie']['liczba'])} opinii · {_esc(p['opinie']['ocena'])}/5</div>
-<div class="sub">Źródło: {_esc(p['opinie']['zrodlo'])} <span class="src">[THIRD_PARTY_MANUAL]</span></div>
+{karta1}
 <ul>{kon}</ul></section>
 <section class="card"><h2>2 · Ekran telefonu 390×844</h2>{obraz}
 <div class="sub">Status pobrania: <b>{_esc(status)}</b> · telefon do wpisania: {_esc(p['telefon_deklarowany'])}</div></section>
@@ -713,8 +747,13 @@ def render_wideo(p: dict[str, Any]) -> str:
             "i przycisk kontaktu bez szukania?”"
         )
         karta3 = błędy
+    blokada_opinii = (
+        "\n> **NIE NAGRYWAJ** — liczba i ocena opinii nie zostały zweryfikowane ze zrzutu Google Maps "
+        "z datą. Uzupełnij kolumny `opinie_liczba`, `opinie_ocena`, `opinie_zrodlo` w arkuszu i wygeneruj pakiet ponownie.\n"
+        if p["opinie"]["status_weryfikacji"] != "ZWERYFIKOWANE_RECZNIE" else ""
+    )
     return f"""# Skrypt wideo 90 s — {p['firma']} ({p['miasto']})
-
+{blokada_opinii}
 Nagrywaj jeden ekran HTML (`raport-1-ekran.html`), bez klikania po zakładkach.
 Tempo: ok. 180 słów = 90 sekund. Ekran przewijasz powoli, palcem lub kółkiem.
 
@@ -773,6 +812,9 @@ def main() -> int:
         return 1
 
     for idx, firma in enumerate(firmy, 1):
+        if jest_do_uzupelnienia(firma.get("nazwa", "")) or jest_do_uzupelnienia(firma.get("url", "")):
+            print(f"[{idx}/{len(firmy)}] {firma.get('nazwa', '').strip()}: DO UZUPEŁNIENIA — pomijam (brak adresu / danych)")
+            continue
         p = zbierz_dowody(firma)
         katalog = args.out / f"{idx:02d}-{slug(p['firma'])}"
         katalog.mkdir(parents=True, exist_ok=True)
@@ -871,7 +913,19 @@ def selftest() -> int:
         waf = zbierz_dowody({"nazwa": "X", "url": "https://x.pl/"})
     assert waf["publikacja"]["status_pobrania"] == "BLOCKED_BY_WAF"
 
-    print("selftest: OK (normalizacja, 10 stałych + 1 warunkowe sprawdzenie HTML, robots/WAF/OK z mockiem, brak strony)")
+    # Brak zweryfikowanych opinii blokuje pokazanie karty 1 i nagrania; wiersz rezerwowy nie dotyka sieci
+    assert ok["opinie"]["status_weryfikacji"] == "DO_WERYFIKACJI_RECZNIE"
+    assert "NIE NAGRYWAJ" in render_wideo(ok)
+    zw = zbierz_dowody({
+        "nazwa": "X", "url": "BRAK STRONY", "opinie_liczba": "64", "opinie_ocena": "5.46",
+        "opinie_zrodlo": "zrzut Google Maps, 2027-01-05",
+    })
+    assert zw["opinie"]["status_weryfikacji"] == "ZWERYFIKOWANE_RECZNIE"
+    assert "DO WERYFIKACJI" not in render_html(zw, Path("/tmp"))
+    rezerwowy = zbierz_dowody({"nazwa": "DO UZUPEŁNIENIA 06", "url": DO_UZUPELNIENIA})
+    assert rezerwowy["publikacja"]["status_pobrania"] == "DO_UZUPEŁNIENIA"
+
+    print("selftest: OK (normalizacja, 10 stałych + 1 warunkowe sprawdzenie HTML, robots/WAF/OK z mockiem, brak strony, blokada niezweryfikowanych opinii)")
     return 0
 
 
