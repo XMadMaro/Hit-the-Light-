@@ -73,7 +73,13 @@ def slug(tekst: str, fallback: str = "firma") -> str:
 
 
 def normalizuj_telefon(wartosc: str | None) -> str | None:
-    """Normalizacja do E.164 z założeniem prefiksu +48 dla 9-cyfrowych numerów PL."""
+    """Normalizacja do E.164 wyłącznie dla poprawnych 9-cyfrowych numerów polskich.
+
+    Celowo odmawiana jest normalizacja numerów o innej długości lub z obcym
+    prefiksem: pojedyncza cyfra za dużo (np. 32 282 31 421) nie może cicho
+    zamienić się w numer belgijski (+32...), ani 8-cyfrowy numer w australijski
+    (+61...). Zwrócone None oznacza „wymaga weryfikacji", nie „błędny numer".
+    """
     if not wartosc:
         return None
     s = wartosc.strip()
@@ -81,19 +87,20 @@ def normalizuj_telefon(wartosc: str | None) -> str | None:
         return None
     cyfry = re.sub(r"\D", "", s)
     if s.startswith("+"):
-        e164 = "+" + cyfry
+        if not cyfry.startswith("48") or len(cyfry) != 11:
+            return None
+        lokal = cyfry[2:]
     elif s.startswith("00"):
-        e164 = "+" + cyfry[2:]
-    elif len(cyfry) == 9:
-        e164 = "+48" + cyfry
+        if not cyfry.startswith("0048") or len(cyfry) != 13:
+            return None
+        lokal = cyfry[4:]
     else:
-        e164 = "+" + cyfry
-    if not re.fullmatch(r"\+\d{8,15}", e164):
+        lokal = cyfry
+    if len(lokal) != 9 or not lokal.isdigit():
         return None
-    lokal = e164[3:] if e164.startswith("+48") and len(e164) == 12 else e164[1:]
     if PLACEHOLDER_RE.match(lokal):
         return None
-    return e164
+    return "+48" + lokal
 
 
 class Ekstraktor(HTMLParser):
@@ -348,10 +355,14 @@ def analizuj_html(
         )
 
     # klikalny telefon
-    numery = [normalizuj_telefon(x) for x in e.tel_linki]
-    numery = [n for n in numery if n]
+    numery = [n for x in e.tel_linki if (n := normalizuj_telefon(x))]
     if numery:
         fakty.append(Fakt("tel_link", "PASS", ", ".join(numery[:3]), "Klikalny link tel: w surowym HTML"))
+    elif e.tel_linki:
+        fakty.append(
+            Fakt("tel_link", "WARN", "; ".join(e.tel_linki[:3]),
+                 "Link tel: istnieje, ale numer nie jest poprawnym 9-cyfrowym numerem PL — sprawdź ręcznie")
+        )
     else:
         fakty.append(Fakt("tel_link", "FAIL", "brak", "Brak klikalnego linku tel: w surowym HTML"))
 
@@ -381,6 +392,12 @@ def analizuj_html(
                     "MANUAL_INPUT_VS_HTTP_CAPTURE",
                 )
             )
+    elif firma_telefon := (telefon_deklarowany or "").strip():
+        fakty.append(
+            Fakt("telefon_w_tekście", "WARN", firma_telefon[:40],
+                 "Numer wpisany w arkuszu nie jest poprawnym 9-cyfrowym numerem PL — sprawdź ręcznie",
+                 "MANUAL_INPUT")
+        )
     else:
         fakty.append(
             Fakt("telefon_w_tekście", "UNKNOWN", "brak danych właściciela",
@@ -776,6 +793,9 @@ def selftest() -> int:
     assert normalizuj_telefon("0048 22 345 67 89") == "+48223456789"
     assert normalizuj_telefon("000 000 000") is None
     assert normalizuj_telefon("123 456 789") is None
+    # Błędy wykryte w tabeli Perplexity: nie wolno cicho zmieniać prefiksu kraju
+    assert normalizuj_telefon("32 282 31 421") is None
+    assert normalizuj_telefon("61 070 070") is None
 
     html_ok = """<html><head><title>X</title><link rel="canonical" href="https://x.pl/">
     <script type="application/ld+json">{"@type":"AutoRepair","telephone":"+48 22 123 45 67"}</script>
