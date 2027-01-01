@@ -10,7 +10,8 @@ Czas: 1–2 tygodnie · Nakład: 10 firm z jednej branży i miasta · Brama wyj�
 
 | Plik | Zastosowanie |
 |---|---|
-| `szablon-firmy.csv` | Arkusz wejściowy: 10 firm, ręczne dane o opiniach i 3 konkurentach |
+| `szablon-firmy.csv` | Pusty szablon arkusza: 10 firm, ręczne dane o opiniach i 3 konkurentach |
+| `kohorta-bytom.csv` | Pakiet startowy Etapu 1b: 5 znanych bytomskich warsztatów + 5 wierszy rezerwowych, opinie oznaczone `DO WERYFIKACJI RĘCZNEJ` (patrz `ETAP-1b.md`) |
 | `zbierz-dowody.py` | Pomocnik CLI (Python 3.10+, wyłącznie stdlib): pobiera stronę główną, robi 10 stałych + 1 warunkowe twarde sprawdzenie surowego HTML i generuje pakiet dowodowy |
 | `dziennik-10-firm.csv` | Arkusz zapisu reakcji, zatrzymań rozmowy, ceny i decyzji |
 | `karta-rozmowy-15min.md` | Scenariusz rozmowy + zasady prawne i etyczne |
@@ -22,7 +23,9 @@ Czas: 1–2 tygodnie · Nakład: 10 firm z jednej branży i miasta · Brama wyj�
 
 ### 1. Wybierz 10 firm z jednej branży i miasta
 
-Kryteria: firma lokalna, usługowa, z telefonem w ofercie; w tym **co najmniej 2 firmy bez własnej strony** (Auto Serwis Łapka jako pełnoprawna ścieżka, nie przypadek brzegowy). Zapisz sposób wyboru (np. „pierwsze 10 wyników dla zapytania X w Google Maps, data Y") — to samo źródło posłuży potem w benchmarku.
+Kryteria: firma lokalna, usługowa, z telefonem w ofercie; w tym **co najmniej 2 firmy bez własnej strony** — pełnoprawna ścieżka Local Presence, nie „0 punktów". Uwaga: **Auto Serwis Łapka ma stronę** (`autoserwislapka.pl`), więc przypadek „brak strony" muszą obsadzić inne firmy z kohorty. Zapisz sposób wyboru (np. „pierwsze 10 wyników dla zapytania X w Google Maps, data Y") — to samo źródło posłuży potem w benchmarku.
+
+Gotowy punkt startu dla 5 znanych adresów z Bytomia: [`kohorta-bytom.csv`](kohorta-bytom.csv) + instrukcja w [`ETAP-1b.md`](ETAP-1b.md).
 
 ### 2. Wypełnij `szablon-firmy.csv`
 
