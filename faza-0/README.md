@@ -11,7 +11,7 @@ Czas: 1–2 tygodnie · Nakład: 10 firm z jednej branży i miasta · Brama wyj�
 | Plik | Zastosowanie |
 |---|---|
 | `szablon-firmy.csv` | Pusty szablon arkusza: 10 firm, ręczne dane o opiniach i 3 konkurentach |
-| `kohorta-bytom.csv` | Pakiet startowy Etapu 1b: 5 znanych bytomskich warsztatów + 5 wierszy rezerwowych, opinie oznaczone `DO WERYFIKACJI RĘCZNEJ` (patrz `ETAP-1b.md`) |
+| `kohorta-bytom.csv` | **Zamknięta kohorta Etapu 1b**: 10 warsztatów z Bytomia (5 z wcześniejszych analiz + 5 nowych), wstępny status strony WWW, wszystkie liczby opinii puste do czasu zrzutu z datą (patrz `ETAP-1b.md`) |
 | `zbierz-dowody.py` | Pomocnik CLI (Python 3.10+, wyłącznie stdlib): pobiera stronę główną, robi 10 stałych + 1 warunkowe twarde sprawdzenie surowego HTML i generuje pakiet dowodowy |
 | `dziennik-10-firm.csv` | Arkusz zapisu reakcji, zatrzymań rozmowy, ceny i decyzji |
 | `karta-rozmowy-15min.md` | Scenariusz rozmowy + zasady prawne i etyczne |
@@ -25,11 +25,13 @@ Czas: 1–2 tygodnie · Nakład: 10 firm z jednej branży i miasta · Brama wyj�
 
 Kryteria: firma lokalna, usługowa, z telefonem w ofercie; w tym **co najmniej 2 firmy bez własnej strony** — pełnoprawna ścieżka Local Presence, nie „0 punktów". Uwaga: **Auto Serwis Łapka ma stronę** (`autoserwislapka.pl`), więc przypadek „brak strony" muszą obsadzić inne firmy z kohorty. Zapisz sposób wyboru (np. „pierwsze 10 wyników dla zapytania X w Google Maps, data Y") — to samo źródło posłuży potem w benchmarku.
 
-Gotowy punkt startu dla 5 znanych adresów z Bytomia: [`kohorta-bytom.csv`](kohorta-bytom.csv) + instrukcja w [`ETAP-1b.md`](ETAP-1b.md).
+**Dla tej rundy skład jest zamknięty:** [`kohorta-bytom.csv`](kohorta-bytom.csv) — 10 warsztatów samochodowych z Bytomia, próba celowa (nie ranking „najlepszych mechaników", nie próba reprezentatywna). Nie dokładamy ani nie zmieniamy firm w trakcie badania. Szczegóły i kolejność kroków: [`ETAP-1b.md`](ETAP-1b.md).
 
-### 2. Wypełnij `szablon-firmy.csv`
+### 2. Wypełnij arkusz firm
 
-- **Usuń dwa wiersze `PRZYKŁAD — USUŃ`** przed uruchomieniem.
+Dla zamkniętej kohorty bytomskiej wypełniasz `kohorta-bytom.csv`; `szablon-firmy.csv` służy do kolejnej kohorty.
+
+- **Usuń dwa wiersze `PRZYKŁAD — USUŃ`** przed uruchomieniem szablonu.
 - Opinie i oceny wpisuj **ręcznie ze zrzutu wizytówki Google**, zawsze z datą i źródłem w kolumnie `opinie_zrodlo` (np. `zrzut Google Maps, 2027-01-05`). Nie automatyzujemy pobierania opinii, nie scrapujemy Google.
 - Konkurentów wpisuj ręcznie (3 firmy z tej samej branży i miasta) razem z liczbą opinii i oceną.
 - Brak strony wpisz jako `BRAK STRONY` w kolumnie `url` — nie zostawiaj pustej komórki.
@@ -37,7 +39,7 @@ Gotowy punkt startu dla 5 znanych adresów z Bytomia: [`kohorta-bytom.csv`](koho
 ### 3. Uruchom pomocnik
 
 ```bash
-python3 faza-0/zbierz-dowody.py --csv faza-0/szablon-firmy.csv
+python3 faza-0/zbierz-dowody.py --csv faza-0/kohorta-bytom.csv
 ```
 
 Dla jednej firmy interaktywnie:

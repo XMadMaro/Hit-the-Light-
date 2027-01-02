@@ -32,7 +32,7 @@ Raporty Gemini/Perplexity **nie są bazą danych** (zawierają konfabulacje, np.
 
 ### Etap 1 — udowodnić jakość diagnozy (przed rozmowami)
 1. **Etap 1a (zrobione):** naprawa normalizacji telefonów w `zbierz-dowody.py` — przed poprawką `32 282 31 421` stawało się `+3228231421` (Belgia), a `61 070 070` → `+61070070` (Australia). Teraz oba dają `None` = „wymaga weryfikacji", a nie fałszywy dowód.
-2. **Etap 1b:** uruchomić skrypt na 10 zebranych adresach Bytomia, dołożyć zrzuty 390×844 i ręcznie zweryfikować kluczowe fakty (szczególnie liczby opinii: 400 / 200 / 170).
+2. **Etap 1b:** zamknięta kohorta 10 bytomskich warsztatów (`faza-0/kohorta-bytom.csv`, zasady w `faza-0/ETAP-1b.md`) — ręcznie potwierdzić status 5 niepewnych stron, zebrać liczby i oceny opinii ze zrzutów z datą (nie z raportów AI: 400 / 200 / 170), dołożyć zrzuty 390×844 i uruchomić skrypt. Próba celowa, nie reprezentatywna.
 3. **Brama:** zero fałszywych alarmów w punktach krytycznych; każdy brak ma adres, fragment, datę i proweniencję; `UNKNOWN` nie udaje `FAIL`.
 
 ### Etap 2 — sprawdzić, czy ludzie kupują
